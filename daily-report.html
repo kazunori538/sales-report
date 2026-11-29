@@ -73,7 +73,14 @@ select.inp{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.
         <option>新店１</option><option>新店２</option><option>新店３</option><option>イベント１</option><option>イベント２</option>
       </select>
     </div>
-    <div class="field"><label class="flabel">② 日付</label><input class="inp" type="date" id="date" onchange="upd()"></div>
+    <div class="field"><label class="flabel">② 日付（売上の営業日）</label>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <button type="button" id="btn-yd" class="wbtn" style="flex:1" onclick="setDateOff(-1)">昨日</button>
+        <button type="button" id="btn-td" class="wbtn" style="flex:1" onclick="setDateOff(0)">今日</button>
+      </div>
+      <input class="inp" type="date" id="date" onchange="upd()">
+      <div id="date-msg" style="margin-top:8px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:700;line-height:1.5"></div>
+    </div>
     <div class="field"><label class="flabel">③ 天気</label>
       <div class="wrow">
         <button class="wbtn" onclick="setW('晴')">☀ 晴</button>
@@ -247,7 +254,10 @@ function upd(){
   document.getElementById('c-ndrate').textContent=totout>0?pct(purcnd,totout):'—';
 
   const store=document.getElementById('store').value;
+  const futureNg=guardFuture();
   const date=document.getElementById('date').value;
+  updateDateMsg(date);
+  if(futureNg) showFutureNg();
   if(!store||!date||!wth){document.getElementById('preview').textContent='店舗名・日付・天気を入力すると\nここに送信文が表示されます';return;}
   const d=new Date(date);
   const wk=['日','月','火','水','木','金','土'][d.getDay()];
@@ -288,12 +298,60 @@ function upd(){
   document.getElementById('preview').textContent=lines.join('\n');
 }
 
+const WK=['日','月','火','水','木','金','土'];
+function ymd(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function baseDate(off){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+off);return d;}
+function jpDate(d){return `${d.getMonth()+1}月${d.getDate()}日（${WK[d.getDay()]}）`;}
+function setDateOff(off){document.getElementById('date').value=ymd(baseDate(off));upd();}
+function guardFuture(){
+  const el=document.getElementById('date');
+  if(el && el.value && el.value>ymd(baseDate(0))){el.value='';return true;}
+  return false;
+}
+function showFutureNg(){
+  const el=document.getElementById('date-msg');
+  if(!el)return;
+  el.style.background='#FFEBEE';el.style.color='#C62828';
+  el.textContent='未来の日付は選べません。売上報告の日付を選び直してください';
+}
+function updateDateMsg(v){
+  const el=document.getElementById('date-msg');
+  if(!el)return;
+  const yd=baseDate(-1), td=baseDate(0);
+  const di=document.getElementById('date');
+  if(di) di.max=ymd(td); // カレンダーでは今日より先が選べない
+  const by=document.getElementById('btn-yd'), bt=document.getElementById('btn-td');
+  if(by){by.textContent='昨日 '+jpDate(yd);by.style.background=(v===ymd(yd))?'#06C755':'';by.style.color=(v===ymd(yd))?'#fff':'';}
+  if(bt){bt.textContent='今日 '+jpDate(td);bt.style.background=(v===ymd(td))?'#06C755':'';bt.style.color=(v===ymd(td))?'#fff':'';}
+  if(!v){
+    el.style.background='#F5F5F5';el.style.color='#666';
+    el.textContent='売上報告の日付を選んでください';
+    return;
+  }
+  const d=new Date(v+'T12:00:00'), t=new Date();
+  el.style.background='#FFF9C4';el.style.color='#333';
+  el.textContent='本日は'+(t.getMonth()+1)+'月'+t.getDate()+'日です。'+(d.getMonth()+1)+'月'+d.getDate()+'日分の売上報告で間違いありませんか？';
+}
+function confirmDate(){
+  const v=document.getElementById('date').value;
+  if(!v) return true;
+  const d=new Date(v+'T12:00:00'), t=new Date();
+  return confirm('本日は'+(t.getMonth()+1)+'月'+t.getDate()+'日です。\n'+(d.getMonth()+1)+'月'+d.getDate()+'日分の売上報告で間違いありませんか？');
+}
 function copyTxt(){
+  if(!document.getElementById('preview').textContent.includes('入力すると') && !confirmDate())return;
+  doCopy();
+}
+function sendLine(){
+  if(!document.getElementById('preview').textContent.includes('入力すると') && !confirmDate())return;
+  doSend();
+}
+function doCopy(){
   const t=document.getElementById('preview').textContent;
   if(t.includes('入力すると'))return;
   navigator.clipboard.writeText(t).then(()=>{const el=document.getElementById('toast');el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2000);});
 }
-function sendLine(){
+function doSend(){
   const t=document.getElementById('preview').textContent;
   if(t.includes('入力すると')){alert('店舗名・日付・天気を入力してください');return;}
   window.open('https://line.me/R/share?text='+encodeURIComponent(t),'_blank');
@@ -309,7 +367,6 @@ INPUT_IDS.forEach(id=>{
 
 (function(){
   const n=new Date();
-  document.getElementById('date').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
   const wk=['日','月','火','水','木','金','土'][n.getDay()];
   document.getElementById('today-lbl').textContent=`${n.getMonth()+1}月${n.getDate()}日（${wk}）`;
   upd();
